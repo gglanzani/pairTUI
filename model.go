@@ -62,9 +62,10 @@ type editField struct {
 }
 
 type editForm struct {
-	issueID  string
-	cursor   int
-	fields   []editField
+	issueID string
+	cursor  int
+	fields  []editField
+	editing bool // true when a text/number field is active for typing
 }
 
 func newEditForm(d EditData) *editForm {
@@ -108,7 +109,6 @@ func newEditForm(d EditData) *editForm {
 		mkText("Notes", "notes", d.Notes, 500),
 		mkEditor("Body", "body", d.Body),
 	}
-	f.fields[0].input.Focus()
 	return f
 }
 
@@ -117,6 +117,9 @@ func (f *editForm) focusActive() tea.Cmd {
 		if f.fields[i].kind == efText || f.fields[i].kind == efNumber {
 			f.fields[i].input.Blur()
 		}
+	}
+	if !f.editing {
+		return nil
 	}
 	cur := &f.fields[f.cursor]
 	if cur.kind == efText || cur.kind == efNumber {
@@ -494,39 +497,56 @@ func (m *Model) updateEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "esc":
+		if f.editing {
+			f.editing = false
+			return m, f.focusActive()
+		}
 		m.state = viewTable
 		m.edit = nil
 		return m, nil
 
 	case "enter":
-		if cur.kind == efEditor {
-			return m, m.cmdOpenEditor()
+		if f.editing {
+			f.editing = false
+			return m, f.focusActive()
 		}
+		switch cur.kind {
+		case efEditor:
+			return m, m.cmdOpenEditor()
+		case efText, efNumber:
+			f.editing = true
+			return m, f.focusActive()
+		}
+		return m, nil
+
+	case "ctrl+s":
 		return m, m.cmdSaveEdit()
 
-	case "tab", "down", "ctrl+n":
+	case "tab", "down", "ctrl+n", "j":
+		f.editing = false
 		f.cursor = (f.cursor + 1) % len(f.fields)
 		return m, f.focusActive()
 
-	case "shift+tab", "up", "ctrl+p":
+	case "shift+tab", "up", "ctrl+p", "k":
+		f.editing = false
 		f.cursor = (f.cursor - 1 + len(f.fields)) % len(f.fields)
 		return m, f.focusActive()
 
 	case "left", "h":
-		if cur.kind == efEnum {
+		if !f.editing && cur.kind == efEnum {
 			cur.optIdx = (cur.optIdx - 1 + len(cur.options)) % len(cur.options)
 			return m, nil
 		}
 
 	case "right", "l":
-		if cur.kind == efEnum {
+		if !f.editing && cur.kind == efEnum {
 			cur.optIdx = (cur.optIdx + 1) % len(cur.options)
 			return m, nil
 		}
 	}
 
-	// Forward character input to active text/number field.
-	if cur.kind != efEnum {
+	// Forward character input to active text/number field only when editing.
+	if f.editing && cur.kind != efEnum {
 		var cmd tea.Cmd
 		cur.input, cmd = cur.input.Update(msg)
 		return m, cmd
@@ -916,12 +936,15 @@ func (m *Model) viewEditForm() string {
 			if field.dbKey == "estimate" {
 				b.WriteString(styleDim.Render("  min"))
 			}
+			if active && !f.editing {
+				b.WriteString(styleDim.Render("  [Enter to edit]"))
+			}
 		}
 		b.WriteString("\n")
 	}
 
 	b.WriteString("\n")
-	b.WriteString(styleDim.Render("  Tab/j/k: next/prev field   </> or h/l: change option   Enter: save   Esc: cancel"))
+	b.WriteString(styleDim.Render("  j/k/tab: navigate   Enter: edit field   h/l: cycle option   ctrl+s: save   Esc: cancel"))
 	return b.String()
 }
 
@@ -969,6 +992,7 @@ func (m *Model) viewHelp() string {
 
   Actions
     c / x      close the selected issue (or reopen if already closed)
+    u          undo the last close/reopen
     e          open edit form for the selected issue
     r          reload issues from the database
 

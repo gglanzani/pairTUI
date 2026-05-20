@@ -1,5 +1,7 @@
 # pairtui
 
+![](icon.svg)
+
 Terminal UI for browsing and updating issues stored in a Pair SQLite database.
 
 It uses [Bubble Tea](https://github.com/charmbracelet/bubbletea) and looks for `.pair/pair.db` by walking up from the current directory, or you can pass a database path explicitly.

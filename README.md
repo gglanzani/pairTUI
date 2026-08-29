@@ -92,6 +92,12 @@ The current code expects these fields to exist on `issues`:
 
 The search query expects `issues_fts` to expose `issue_id`.
 
+## GUI
+
+A native macOS SwiftUI GUI with feature parity, reading/writing the same
+`.pair/pair.db`, lives in [`swift/PairGUI`](swift/PairGUI). See its README
+for build and run instructions.
+
 ## Column config
 
 Visible columns are saved under Go's user config directory:

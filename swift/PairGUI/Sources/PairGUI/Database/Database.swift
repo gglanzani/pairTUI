@@ -211,7 +211,7 @@ final class Database {
         let trimmedEstimate = d.estimate.trimmingCharacters(in: .whitespaces)
         let estimateValue: SQLValue = trimmedEstimate.isEmpty
             ? .null
-            : (Int64(trimmedEstimate).map(SQLValue.int) ?? .null)
+            : .int(Int64(trimmedEstimate) ?? 0)
 
         bind(stmt, [
             .text(d.title),

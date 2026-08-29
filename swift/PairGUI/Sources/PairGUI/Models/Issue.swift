@@ -16,7 +16,7 @@ struct Issue: Identifiable, Equatable, Hashable {
     var body: String
 
     var shortAssignee: String {
-        if let at = assignee.firstIndex(of: "@") {
+        if let at = assignee.firstIndex(of: "@"), at != assignee.startIndex {
             return String(assignee[assignee.startIndex..<at])
         }
         return assignee

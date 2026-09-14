@@ -47,6 +47,9 @@ struct EditIssueView: View {
 
             Divider()
             HStack {
+                Text("\u{2318}S or \u{2318}\u{21A9} to save \u{00B7} Esc to cancel")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { vm.cancelEdit() }
                     .keyboardShortcut(.cancelAction)
@@ -57,5 +60,18 @@ struct EditIssueView: View {
             .padding()
         }
         .frame(width: 560, height: 640)
+        // Return alone is consumed by the Body text editor, so bind explicit
+        // command shortcuts that work from any field.
+        .background {
+            ZStack {
+                Button("") { vm.saveEdit() }
+                    .keyboardShortcut("s", modifiers: .command)
+                Button("") { vm.saveEdit() }
+                    .keyboardShortcut(.return, modifiers: .command)
+            }
+            .opacity(0)
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+        }
     }
 }

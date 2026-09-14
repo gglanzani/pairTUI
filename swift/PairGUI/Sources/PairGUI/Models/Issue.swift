@@ -13,17 +13,55 @@ struct Issue: Identifiable, Equatable, Hashable {
     var updatedAt: String
     var parent: String?
     var externalRef: String?
-    var body: String
 
-    var shortAssignee: String {
+    // Derived display strings are computed once at construction: they used to
+    // be computed properties, and cell(for:) is called for every visible cell
+    // on every redraw, which made date formatting a per-frame cost.
+    let shortAssignee: String
+    let estimateDisplay: String
+    let createdDisplay: String
+    let updatedDisplay: String
+
+    init(
+        id: String,
+        title: String,
+        status: String,
+        priority: String,
+        issueType: String,
+        assignee: String,
+        estimateMinutes: Int64?,
+        createdAt: String,
+        updatedAt: String,
+        parent: String?,
+        externalRef: String?
+    ) {
+        self.id = id
+        self.title = title
+        self.status = status
+        self.priority = priority
+        self.issueType = issueType
+        self.assignee = assignee
+        self.estimateMinutes = estimateMinutes
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.parent = parent
+        self.externalRef = externalRef
+
+        self.shortAssignee = Issue.shortenAssignee(assignee)
+        self.estimateDisplay = Issue.formatEstimate(estimateMinutes)
+        self.createdDisplay = Issue.shortDate(createdAt)
+        self.updatedDisplay = Issue.shortDate(updatedAt)
+    }
+
+    static func shortenAssignee(_ assignee: String) -> String {
         if let at = assignee.firstIndex(of: "@"), at != assignee.startIndex {
             return String(assignee[assignee.startIndex..<at])
         }
         return assignee
     }
 
-    var estimateDisplay: String {
-        guard let mins = estimateMinutes else { return "" }
+    static func formatEstimate(_ minutes: Int64?) -> String {
+        guard let mins = minutes else { return "" }
         let h = mins / 60
         let m = mins % 60
         if h > 0 && m > 0 { return "\(h)h\(m)m" }
@@ -31,21 +69,15 @@ struct Issue: Identifiable, Equatable, Hashable {
         return "\(m)m"
     }
 
-    var createdDisplay: String { Issue.shortDate(createdAt) }
-    var updatedDisplay: String { Issue.shortDate(updatedAt) }
-
     /// Renders a stored timestamp as "MM-dd", matching formatDate() in model.go.
+    /// The formatters are shared statics — allocating a DateFormatter costs far
+    /// more than the parse itself.
     static func shortDate(_ s: String) -> String {
-        let isoWithFraction = ISO8601DateFormatter()
-        isoWithFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-
-        let date = isoWithFraction.date(from: s) ?? iso.date(from: s) ?? Self.sqliteFormatter.date(from: s)
+        let date = isoFractionalFormatter.date(from: s)
+            ?? isoFormatter.date(from: s)
+            ?? sqliteFormatter.date(from: s)
         if let date {
-            let out = DateFormatter()
-            out.dateFormat = "MM-dd"
-            return out.string(from: date)
+            return outputFormatter.string(from: date)
         }
         if s.count >= 10 {
             let start = s.index(s.startIndex, offsetBy: 5)
@@ -54,6 +86,24 @@ struct Issue: Identifiable, Equatable, Hashable {
         }
         return s
     }
+
+    private static let isoFractionalFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        return f
+    }()
+
+    private static let outputFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MM-dd"
+        return f
+    }()
 
     private static let sqliteFormatter: DateFormatter = {
         let f = DateFormatter()

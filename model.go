@@ -18,11 +18,12 @@ import (
 type viewState int
 
 const (
-	viewTable   viewState = iota
-	viewSearch            // search input active
-	viewColumns           // column toggle overlay
-	viewHelp              // help screen
-	viewEdit              // edit form
+	viewTable    viewState = iota
+	viewSearch             // search input active
+	viewColumns            // column toggle overlay
+	viewHelp               // help screen
+	viewEdit               // edit form
+	viewAssignee           // quick assignee picker
 )
 
 // messages
@@ -216,6 +217,13 @@ type Model struct {
 	typeIdx         int
 	sortKeys        []string
 	sortIdx         int
+
+	// quick assignee picker
+	assigneeInput    textinput.Model
+	assigneeIssueID  string
+	allAssignees     []string
+	assigneeMatches  []string
+	assigneeSugIdx   int // -1 = none selected
 }
 
 func newModel(db *sql.DB) (*Model, error) {
@@ -284,6 +292,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.updatePreview()
 		return m, nil
 
+	case assigneesLoadedMsg:
+		ti := textinput.New()
+		ti.SetValue(msg.assignee)
+		ti.CharLimit = 100
+		ti.Width = 50
+		m.assigneeInput = ti
+		m.assigneeIssueID = msg.issueID
+		m.allAssignees = msg.assignees
+		m.assigneeMatches = make([]string, 0, len(msg.assignees))
+		m.filterAssigneeMatches(msg.assignee)
+		m.assigneeSugIdx = -1
+		m.state = viewAssignee
+		return m, m.assigneeInput.Focus()
+
 	case editOpenMsg:
 		m.edit = newEditForm(msg.data)
 		m.state = viewEdit
@@ -322,6 +344,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case viewHelp:
 			m.state = viewTable
 			return m, nil
+		case viewAssignee:
+			return m.updateAssignee(msg)
 		default:
 			return m.updateTable(msg)
 		}
@@ -351,6 +375,9 @@ func (m *Model) updateTable(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "e":
 		return m, m.cmdOpenEdit()
+
+	case "a":
+		return m, m.cmdOpenAssignee()
 
 	case "/":
 		m.state = viewSearch
@@ -475,6 +502,127 @@ func (m *Model) updateColumns(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+type assigneesLoadedMsg struct {
+	issueID   string
+	assignee  string
+	assignees []string
+}
+
+func (m *Model) cmdOpenAssignee() tea.Cmd {
+	cur := m.table.Cursor()
+	if cur >= len(m.issues) {
+		return nil
+	}
+	iss := m.issues[cur]
+	db := m.db
+	return func() tea.Msg {
+		assignees, err := fetchDistinctAssignees(db)
+		if err != nil {
+			return errMsg{err}
+		}
+		return assigneesLoadedMsg{issueID: iss.ID, assignee: iss.Assignee, assignees: assignees}
+	}
+}
+
+func (m *Model) filterAssigneeMatches(query string) {
+	m.assigneeMatches = m.assigneeMatches[:0]
+	if query == "" {
+		for _, a := range m.allAssignees {
+			m.assigneeMatches = append(m.assigneeMatches, a)
+		}
+	} else {
+		lower := strings.ToLower(query)
+		for _, a := range m.allAssignees {
+			if strings.Contains(strings.ToLower(a), lower) {
+				m.assigneeMatches = append(m.assigneeMatches, a)
+			}
+		}
+	}
+	m.assigneeSugIdx = -1
+}
+
+func (m *Model) updateAssignee(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.state = viewTable
+		m.assigneeInput.Blur()
+		return m, nil
+
+	case "enter":
+		val := m.assigneeInput.Value()
+		if m.assigneeSugIdx >= 0 && m.assigneeSugIdx < len(m.assigneeMatches) {
+			val = m.assigneeMatches[m.assigneeSugIdx]
+		}
+		id := m.assigneeIssueID
+		db := m.db
+		filters := m.filters
+		sort := m.sort
+		m.state = viewTable
+		m.assigneeInput.Blur()
+		return m, func() tea.Msg {
+			if err := saveAssigneeField(db, id, val); err != nil {
+				return errMsg{err}
+			}
+			issues, err := fetchIssues(db, filters, sort)
+			if err != nil {
+				return errMsg{err}
+			}
+			return saveResult{issues: issues, issueID: id}
+		}
+
+	case "up", "ctrl+p":
+		if m.assigneeSugIdx > 0 {
+			m.assigneeSugIdx--
+		} else if m.assigneeSugIdx == 0 {
+			m.assigneeSugIdx = -1
+		} else if len(m.assigneeMatches) > 0 {
+			m.assigneeSugIdx = len(m.assigneeMatches) - 1
+		}
+		if m.assigneeSugIdx >= 0 {
+			m.assigneeInput.SetValue(m.assigneeMatches[m.assigneeSugIdx])
+		}
+		return m, nil
+
+	case "down", "ctrl+n":
+		if m.assigneeSugIdx < len(m.assigneeMatches)-1 {
+			m.assigneeSugIdx++
+			m.assigneeInput.SetValue(m.assigneeMatches[m.assigneeSugIdx])
+		}
+		return m, nil
+	}
+
+	var cmd tea.Cmd
+	m.assigneeInput, cmd = m.assigneeInput.Update(msg)
+	m.filterAssigneeMatches(m.assigneeInput.Value())
+	return m, cmd
+}
+
+func (m *Model) viewAssigneeOverlay() string {
+	var b strings.Builder
+	b.WriteString(styleHeader.Render("Assignee: "+m.assigneeIssueID) + "\n\n")
+	b.WriteString("  " + m.assigneeInput.View() + "\n\n")
+
+	const maxSuggestions = 8
+	shown := m.assigneeMatches
+	if len(shown) > maxSuggestions {
+		shown = shown[:maxSuggestions]
+	}
+	if len(shown) > 0 {
+		b.WriteString(styleDim.Render("  suggestions:") + "\n")
+		for i, a := range shown {
+			line := fmt.Sprintf("  %s", a)
+			if i == m.assigneeSugIdx {
+				b.WriteString(styleSelected.Render(line) + "\n")
+			} else {
+				b.WriteString(styleDim.Render(line) + "\n")
+			}
+		}
+	}
+
+	b.WriteString("\n" + styleDim.Render("  up/down: navigate   Enter: confirm   Esc: cancel"))
+	return b.String()
+}
+
 func (m *Model) cmdOpenEdit() tea.Cmd {
 	cur := m.table.Cursor()
 	if cur >= len(m.issues) {
@@ -522,23 +670,47 @@ func (m *Model) updateEdit(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "ctrl+s":
 		return m, m.cmdSaveEdit()
 
-	case "tab", "down", "ctrl+n", "j":
+	case "tab", "down", "ctrl+n":
 		f.editing = false
 		f.cursor = (f.cursor + 1) % len(f.fields)
 		return m, f.focusActive()
 
-	case "shift+tab", "up", "ctrl+p", "k":
+	case "shift+tab", "up", "ctrl+p":
 		f.editing = false
 		f.cursor = (f.cursor - 1 + len(f.fields)) % len(f.fields)
 		return m, f.focusActive()
 
-	case "left", "h":
+	case "j":
+		if !f.editing {
+			f.cursor = (f.cursor + 1) % len(f.fields)
+			return m, f.focusActive()
+		}
+
+	case "k":
+		if !f.editing {
+			f.cursor = (f.cursor - 1 + len(f.fields)) % len(f.fields)
+			return m, f.focusActive()
+		}
+
+	case "left":
+		if cur.kind == efEnum {
+			cur.optIdx = (cur.optIdx - 1 + len(cur.options)) % len(cur.options)
+			return m, nil
+		}
+
+	case "right":
+		if cur.kind == efEnum {
+			cur.optIdx = (cur.optIdx + 1) % len(cur.options)
+			return m, nil
+		}
+
+	case "h":
 		if !f.editing && cur.kind == efEnum {
 			cur.optIdx = (cur.optIdx - 1 + len(cur.options)) % len(cur.options)
 			return m, nil
 		}
 
-	case "right", "l":
+	case "l":
 		if !f.editing && cur.kind == efEnum {
 			cur.optIdx = (cur.optIdx + 1) % len(cur.options)
 			return m, nil
@@ -798,6 +970,8 @@ func (m *Model) View() string {
 		return m.viewEditForm()
 	case viewHelp:
 		return m.viewHelp()
+	case viewAssignee:
+		return m.viewAssigneeOverlay()
 	}
 
 	if m.showPreview {
@@ -879,7 +1053,7 @@ func (m *Model) renderStatus() string {
 	}
 	sortInfo := styleDim.Render(fmt.Sprintf("[s] sort:%s  [S] %s", m.sort.Column, dir))
 
-	hints := styleDim.Render("[c] close/reopen  [e] edit  [d] body  [C] cols  [?] help  [q] quit")
+	hints := styleDim.Render("[c] close/reopen  [e] edit  [a] assignee  [d] body  [C] cols  [?] help  [q] quit")
 
 	left := styleDim.Render(count) + "  " + sortInfo + "  " + hints
 	if m.statusLine != "" {
@@ -944,7 +1118,7 @@ func (m *Model) viewEditForm() string {
 	}
 
 	b.WriteString("\n")
-	b.WriteString(styleDim.Render("  j/k/tab: navigate   Enter: edit field   h/l: cycle option   ctrl+s: save   Esc: cancel"))
+	b.WriteString(styleDim.Render("  j/k/tab: navigate   Enter: edit field / stop editing   h/l: cycle option   ctrl+s: save   Esc: cancel"))
 	return b.String()
 }
 
@@ -994,6 +1168,7 @@ func (m *Model) viewHelp() string {
     c / x      close the selected issue (or reopen if already closed)
     u          undo the last close/reopen
     e          open edit form for the selected issue
+    a          quick-edit assignee (with autocomplete)
     r          reload issues from the database
 
   Filters  (each key cycles to the next value and wraps around)

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FilterBar: View {
     @EnvironmentObject var vm: AppViewModel
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
         HStack(spacing: 16) {
@@ -40,7 +41,9 @@ struct FilterBar: View {
                 TextField("Search", text: $vm.filters.search)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 220)
+                    .focused($searchFocused)
                     .onSubmit { vm.refresh() }
+                    .onChange(of: vm.focusSearchToken) { _ in searchFocused = true }
                 if !vm.filters.search.isEmpty {
                     Button {
                         vm.filters.search = ""

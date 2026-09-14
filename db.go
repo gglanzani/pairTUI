@@ -253,6 +253,35 @@ func saveIssue(db *sql.DB, d EditData) error {
 	return err
 }
 
+func fetchDistinctAssignees(db *sql.DB) ([]string, error) {
+	rows, err := db.Query(`
+		SELECT DISTINCT assignee FROM issues
+		WHERE assignee IS NOT NULL AND assignee != ''
+		ORDER BY assignee COLLATE NOCASE
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var a string
+		if err := rows.Scan(&a); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func saveAssigneeField(db *sql.DB, id, assignee string) error {
+	_, err := db.Exec(`
+		UPDATE issues SET assignee = NULLIF(?, ''), updated_at = datetime('now')
+		WHERE id = ?
+	`, assignee, id)
+	return err
+}
+
 func toggleIssueStatus(db *sql.DB, id string) (string, error) {
 	_, err := db.Exec(`
 		UPDATE issues

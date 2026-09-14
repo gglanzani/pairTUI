@@ -17,6 +17,7 @@ struct ContentView: View {
         .sheet(isPresented: $vm.showColumnPicker, onDismiss: { vm.closeColumnPicker() }) {
             ColumnPickerView()
         }
+        .background(ShortcutMonitorView(vm: vm))
     }
 
     private var mainBody: some View {

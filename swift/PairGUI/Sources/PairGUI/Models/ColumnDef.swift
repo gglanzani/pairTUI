@@ -50,14 +50,16 @@ enum ColumnConfigStore {
 
     static func load() -> [ColumnDef] {
         var cols = defaultColumns
-        guard let data = try? Data(contentsOf: configURL()) else { return cols }
-        guard let cfg = try? JSONDecoder().decode(SavedConfig.self, from: data) else { return cols }
-        for saved in cfg.columns {
-            guard let key = ColumnKey(rawValue: saved.key) else { continue }
-            if let idx = cols.firstIndex(where: { $0.key == key }) {
-                cols[idx].enabled = saved.enabled
+        if let data = try? Data(contentsOf: configURL()),
+           let cfg = try? JSONDecoder().decode(SavedConfig.self, from: data) {
+            for saved in cfg.columns {
+                guard let key = ColumnKey(rawValue: saved.key) else { continue }
+                if let idx = cols.firstIndex(where: { $0.key == key }) {
+                    cols[idx].enabled = saved.enabled
+                }
             }
         }
+        ColumnWidthStore.apply(to: &cols)
         return cols
     }
 
@@ -67,5 +69,29 @@ enum ColumnConfigStore {
         let url = configURL()
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url)
+    }
+}
+
+/// Persists user-resized column widths. GUI-only (pixel widths), kept
+/// separate from ColumnConfigStore's shared columns.json, whose `width`
+/// values are TUI character counts, not pixels.
+enum ColumnWidthStore {
+    private static let key = "pairtui.columnWidths"
+
+    static func apply(to columns: inout [ColumnDef]) {
+        guard let saved = UserDefaults.standard.dictionary(forKey: key) as? [String: Double] else { return }
+        for i in columns.indices where !columns[i].flex {
+            if let width = saved[columns[i].key.rawValue] {
+                columns[i].width = CGFloat(width)
+            }
+        }
+    }
+
+    static func save(_ columns: [ColumnDef]) {
+        var saved: [String: Double] = [:]
+        for c in columns where !c.flex {
+            saved[c.key.rawValue] = Double(c.width)
+        }
+        UserDefaults.standard.set(saved, forKey: key)
     }
 }

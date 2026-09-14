@@ -13,7 +13,7 @@ struct PreviewPane: View {
                     .foregroundStyle(.secondary)
                 Divider()
                 ScrollView {
-                    Text(issue.body.isEmpty ? "(no description)" : issue.body)
+                    Text(vm.previewBody.isEmpty ? "(no description)" : vm.previewBody)
                         .font(.body)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)

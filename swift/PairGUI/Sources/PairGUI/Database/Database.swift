@@ -131,8 +131,7 @@ final class Database {
         let sql = """
             SELECT i.id, i.title, i.status, i.priority, i.issue_type,
                    COALESCE(i.assignee, ''), i.estimate_minutes,
-                   i.created_at, i.updated_at, i.parent, i.external_ref,
-                   COALESCE(i.body, '')
+                   i.created_at, i.updated_at, i.parent, i.external_ref
             FROM issues i
             \(whereClause)
             ORDER BY \(orderColumn(for: sort.column)) \(dir)
@@ -156,11 +155,21 @@ final class Database {
                 createdAt: columnText(stmt, 7),
                 updatedAt: columnText(stmt, 8),
                 parent: columnOptionalText(stmt, 9),
-                externalRef: columnOptionalText(stmt, 10),
-                body: columnText(stmt, 11)
+                externalRef: columnOptionalText(stmt, 10)
             ))
         }
         return issues
+    }
+
+    /// Bodies are fetched one at a time for the preview pane rather than with
+    /// the list query — pulling every issue's body on each refresh dominated
+    /// the query cost and is wasted for all but the selected row.
+    func fetchBody(id: String) throws -> String {
+        let stmt = try prepare("SELECT COALESCE(body, '') FROM issues WHERE id = ?")
+        defer { sqlite3_finalize(stmt) }
+        bind(stmt, [.text(id)])
+        guard sqlite3_step(stmt) == SQLITE_ROW else { return "" }
+        return columnText(stmt, 0)
     }
 
     func fetchIssueForEdit(id: String) throws -> EditData {

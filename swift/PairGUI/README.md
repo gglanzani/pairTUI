@@ -15,11 +15,24 @@ dependencies.
 
 ## Run
 
-From this directory:
+`swift run` builds a bare command-line executable, not a real `.app` — macOS
+then launches it as a background process still attached to your terminal,
+with no proper Dock/menu-bar identity, so it behaves strangely (odd window
+activation, no icon, stays tied to the shell). Use the packaging script
+instead, which builds a real `PairGUI.app` bundle and runs it like a normal
+Mac app:
 
 ```bash
-swift run
+./build_app.sh --open
 ```
+
+(Omit `--open` to just build `PairGUI.app` in this directory without
+launching it.)
+
+The app icon is generated from `Resources/AppIcon.svg` by `make_icon.sh`,
+which `build_app.sh` runs for you. It needs `rsvg-convert`
+(`brew install librsvg`); without it the checked-in `Resources/AppIcon.icns`
+is reused as-is.
 
 Or open `Package.swift` in Xcode (File > Open) and run the `PairGUI` scheme.
 

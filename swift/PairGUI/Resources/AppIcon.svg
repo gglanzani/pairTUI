@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Source artwork for PairGUI.app's icon. 1024x1024 on the macOS icon grid:
+     the rounded square sits inset from the canvas edge, and the terminal glyph
+     is the one from ../../../icon.svg, scaled to the content area. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B3444"/>
+      <stop offset="0.55" stop-color="#161C27"/>
+      <stop offset="1" stop-color="#0A0D14"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.10"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="100" y="90" width="824" height="824" rx="185" ry="185" fill="url(#bg)"/>
+  <rect x="104" y="94" width="816" height="816" rx="181" ry="181" fill="none" stroke="url(#rim)" stroke-width="8"/>
+
+  <!-- Terminal glyph: 32.75 x 26.2 user units, scaled to 560px wide and
+       centred on the rounded square (whose centre is y=502). -->
+  <g transform="translate(232 278) scale(17.099)"
+     fill="none" stroke="#EEF2F7" stroke-width="1.06305"
+     stroke-linecap="round" stroke-linejoin="round">
+    <rect x="0.716" y="2.702" width="31.366" height="19.922" rx="2.178"/>
+    <rect x="4.201" y="7.682" width="3.485" height="3.320" rx="0.523" fill="#4ADE80" stroke="#4ADE80"/>
+    <path d="M 10.2996,9.3426 H 27.725"/>
+    <rect x="4.201" y="14.323" width="3.485" height="3.320" rx="0.523"/>
+    <path d="M 10.2996,15.9834 H 22.4974"/>
+  </g>
+</svg>
